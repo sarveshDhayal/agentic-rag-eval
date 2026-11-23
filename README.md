@@ -1,52 +1,80 @@
 # Agentic RAG with Evaluation Harness: Prompting vs Fine-Tuning vs RAG
 
-> **A Comprehensive Empirical Evaluation on Faithfulness, Hallucination Rate, and Reasoning Robustness in Institutional Policy QA**  
-> *3rd-Year B.Tech Computer Science & AI Capstone Project*  
-> *Apex Institute of Technology Undergraduate Student Handbook Benchmark*
+**Author:** Sarvesh Choudhary  
+**Project Type:** Individual Research & Engineering Project (CSAI GenAI & Deep Learning)  
+**Domain:** Apex Institute of Technology Undergraduate Student Handbook Benchmark  
 
+[![Live Demo](https://img.shields.io/badge/Streamlit_App-Live_Demo-FF4B4B?style=for-the-badge&logo=streamlit)](https://share.streamlit.io/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Framework: LangGraph](https://img.shields.io/badge/Agent-LangGraph-orange.svg)](https://github.com/langchain-ai/langgraph)
 [![Embeddings: BGE-small](https://img.shields.io/badge/Embeddings-BAAI%2Fbge--small--en--v1.5-brightgreen.svg)](https://huggingface.co/BAAI/bge-small-en-v1.5)
 [![Vector Store: FAISS](https://img.shields.io/badge/Vector%20Store-FAISS-blueviolet.svg)](https://github.com/facebookresearch/faiss)
-[![Dashboard: Streamlit](https://img.shields.io/badge/UI-Streamlit-red.svg)](https://streamlit.io/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.32+-FF4B4B.svg)](https://streamlit.io/)
+
+> **⚠️ RESEARCH PROTOTYPE NOTICE:**  
+> **Research and educational capstone prototype, not a production institutional compliance system.**  
+> In production university administration, conversational policy triage serves as an initial guidance layer alongside faculty advisors, academic council committees, and formal student grievance workflows.
 
 ---
 
-## 📌 Executive Summary & Problem Statement
+## 1. Problem Statement & Motivation
 
-Large Language Models (LLMs) deployed for institutional, compliance, and academic policy advisory face severe reliability challenges: **parametric knowledge drift**, **unwarranted extrapolation**, and **confident hallucination**. When a student asks about attendance condonation rules, credit transfer caps, or hostel curfew fines, even minor numerical hallucinations can cause disciplinary or academic harm.
+Large Language Models (LLMs) deployed for institutional, compliance, and academic policy advisory face severe reliability challenges:
+1. **Parametric Knowledge Drift & Hallucination:** Autoregressive models optimize for token sequence plausibility rather than factual truth, inventing non-existent rules (e.g., fabricating "Form M-4" for attendance condonation).
+2. **Arithmetic Unreliability:** Token probability sampling fails on non-linear multi-tier fee penalties and semester tuition refund schedules.
+3. **Adversarial Sycophancy:** Models frequently comply with user-suggested false premises rather than verifying source statutes.
+4. **Granular Table Severing:** Naive text chunking splits tabular regulations across chunk boundaries, degrading retrieval recall.
 
-This project delivers an end-to-end engineering and empirical research framework comparing **four distinct LLM question-answering architectures** on a fictional 10-chapter, 28,500-character institutional policy document (*Apex Institute of Technology Undergraduate Student Handbook*):
+### The Grounded Evaluation Framing
+This project systematically compares **four distinct LLM question-answering architectures** on an unseen fictional 10-chapter, 28,500-character institutional policy document (*Apex Institute of Technology Undergraduate Student Handbook*):
+- **(A) Prompting Baseline:** Pre-trained LLM prompted with zero context; relies strictly on parametric memory.
+- **(B) Fine-Tuned Small LLM:** `Qwen2.5-1.5B-Instruct` adapted via 4-bit QLoRA (NF4 quantization, rank 16, alpha 32) on 611 ChatML QA pairs on a Google Colab T4 GPU.
+- **(C) Basic RAG:** Dense retrieval-augmented generation combining section-aware chunking, `BAAI/bge-small-en-v1.5` embeddings, and a FAISS `IndexFlatIP` vector index.
+- **(D) Agentic RAG (LangGraph ReAct):** A cyclic ReAct agent equipped with specialized deterministic tools (Dense Retriever, Query Reformulator, sandboxed AST Arithmetic Calculator, and Abstention Evaluator) with loop guardrails and JSON trace logging.
 
-1. **System A (Prompting Baseline)**: Pre-trained LLM prompted with zero context, forced to rely strictly on parametric memory.
-2. **System B (Fine-Tuned Small LLM)**: Qwen2.5-1.5B-Instruct adapted via 4-bit QLoRA (NF4 quantization, rank 16, alpha 32) on 611 ChatML QA pairs on a Google Colab T4 GPU.
-3. **System C (Basic RAG)**: Dense retrieval-augmented generation combining section-aware chunking, `BAAI/bge-small-en-v1.5` embeddings, and a FAISS `IndexFlatIP` vector index.
-4. **System D (Agentic RAG with LangGraph)**: A cyclic ReAct agent with specialized tools (Dense Retriever, Query Reformulator, sandboxed AST Arithmetic Calculator, and Out-of-Scope / False-Premise Abstention Evaluator) equipped with loop guardrails and JSON trace logging.
-
-The entire study is governed by an automated **Evaluation Harness** measuring Faithfulness, Hallucination Rate, Answer Correctness, Context Precision, Context Recall, Abstention Accuracy, Latency, and Token Efficiency across a balanced 105-question Golden Evaluation Set with **1,000-resample 95% Bootstrap Confidence Intervals**.
+All systems are evaluated on the exact same **105-question Golden Evaluation Set** across five balanced query tiers with **1,000-resample non-parametric 95% Bootstrap Confidence Intervals**.
 
 ---
 
-## 🏛️ System Architecture
+## 2. Dataset Specification
+
+We evaluate on a controlled, leak-free fictional institutional domain:
+- **Handbook Corpus:** 28,597 characters, 10 formal chapters, 7 Markdown tables (`data/raw/student_handbook.md`).
+- **Golden Evaluation Set:** 105 validated QA pairs across 5 balanced categories (`data/eval/golden_eval_set.json`):
+  - *Simple Factual ($N=25$):* Single-clause direct lookups.
+  - *Multi-Hop Reasoning ($N=25$):* Cross-chapter statutory synthesis.
+  - *Numeric Calculation ($N=20$):* Non-linear fee refund and late penalty calculations.
+  - *Out-of-Scope ($N=20$):* Questions absent from handbook (system must abstain).
+  - *Adversarial / False-Premise ($N=15$):* Loaded questions with false factual premises.
+- **Fine-Tuning Dataset:** 611 ChatML formatted QA pairs (`data/processed/sft_train.jsonl`).
+
+### Strict Anti-Leakage Protocol:
+- **Zero Exact Matches:** $0$ overlapping questions between train and evaluation sets.
+- **Zero Suspicious Fuzzy Matches:** Maximum observed token sequence similarity is $59.38\%$ (Mean: $33.51\%$, threshold: $\ge 82.0\%$).
+- Audit verified and recorded in `results/leakage_report.json`.
+
+---
+
+## 3. Architecture & Leakage-Free Pipeline
 
 ```mermaid
 flowchart TD
-    UserQuery(["Student Query / Question"]) --> Dispatcher{"Architecture Selector"}
+    UserQuery(["Student Inquiry"]) --> Selector{"Architecture Selector"}
 
-    %% System A: Prompting
+    %% System A
     subgraph SysA ["System A: Prompting Baseline"]
-        A_Prompt["Zero-Context Prompt Engine"] --> A_LLM["LLM (Parametric Recall)"]
+        A_Prompt["Zero-Context System Prompt"] --> A_LLM["LLM (Parametric Recall)"]
         A_LLM --> A_Out["Raw Generated Answer"]
     end
 
-    %% System B: Fine-Tuning
+    %% System B
     subgraph SysB ["System B: Fine-Tuned Small LLM"]
-        B_Adapter["QLoRA Adapter (Rank 16, NF4)"] --> B_LLM["Qwen2.5-1.5B Base Model"]
+        B_Adapter["QLoRA Adapter (r=16, NF4)"] --> B_LLM["Qwen2.5-1.5B Base Model"]
         B_LLM --> B_Out["Adapted Parametric Answer"]
     end
 
-    %% System C: Basic RAG
+    %% System C
     subgraph SysC ["System C: Basic RAG"]
         C_Embed["BAAI/bge-small-en-v1.5"] --> C_FAISS[("FAISS IndexFlatIP Store")]
         C_FAISS --> C_Retriever["Top-k Chunks (k=3)"]
@@ -55,9 +83,9 @@ flowchart TD
         C_LLM --> C_Out["RAG Grounded Answer"]
     end
 
-    %% System D: Agentic RAG
+    %% System D
     subgraph SysD ["System D: Agentic RAG (LangGraph ReAct)"]
-        D_State["AgentState (TypedDict)"] --> D_Think["Reasoning / Router Node"]
+        D_State["AgentState (TypedDict)"] --> D_Think["Reasoning Router Node"]
         D_Think --> D_Tools{"Tool Dispatcher"}
         D_Tools -->|Dense Retrieval| D_ToolRet["Handbook Retriever"]
         D_Tools -->|Lexical Gap| D_ToolRewr["Query Reformulator"]
@@ -69,15 +97,15 @@ flowchart TD
         D_ToolAbs --> D_Obs
         D_Obs --> D_Guard{"Loop Guard (Max 4)"}
         D_Guard -->|Continue Loop| D_Think
-        D_Guard -->|Threshold Met| D_Synth["Synthesize Answer / Abstain"]
+        D_Guard -->|Threshold Met| D_Synth["Synthesize / Abstain"]
         D_Synth --> D_Trace[("JSON Trace Logger")]
         D_Synth --> D_Out["Audited Agentic Answer"]
     end
 
-    Dispatcher --> SysA
-    Dispatcher --> SysB
-    Dispatcher --> SysC
-    Dispatcher --> SysD
+    Selector --> SysA
+    Selector --> SysB
+    Selector --> SysC
+    Selector --> SysD
 
     %% Evaluation Harness
     A_Out --> EvalHarness["Unified Evaluation Harness"]
@@ -87,49 +115,47 @@ flowchart TD
     GoldenSet[("Golden Eval Set (105 Qs)")] --> EvalHarness
     EvalHarness --> LLMJudge["Independent LLM Judge"]
     LLMJudge --> BootstrapCI["1,000-Resample Bootstrap CIs"]
-    BootstrapCI --> FinalMetrics[("Results: CSV, JSON, PNGs")]
+    BootstrapCI --> FinalMetrics[("Results: CSV, JSON, Plots")]
 ```
 
 ---
 
-## 📊 Empirical Evaluation Results
+## 4. Benchmark Results
 
-> [!IMPORTANT]
-> **Data Integrity Notice**: Every metric below is reported directly from our empirical benchmark output (`results/eval_summary.json`), evaluated over 105 questions across 4 systems ($N = 420$ total evaluations) with 1,000 bootstrap resamples at a 95% confidence level. Zero numbers have been invented or extrapolated.
+Evaluation on the 105-question Golden Evaluation Set ($N = 420$ total evaluations across 4 systems, 1,000 bootstrap resamples at 95% confidence level, from `results/eval_summary.json`):
 
-### Multi-System Macro Benchmark Comparison
-
-| Metric | System A (Prompting) | System B (Fine-Tuned) | System C (Basic RAG) | System D (Agentic RAG) | Best Architecture |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Faithfulness Rate** | $18.10\%$ $[10.48, 25.71]$ | $18.10\%$ $[10.48, 25.71]$ | $52.38\%$ $[42.86, 61.90]$ | **$53.33\%$** $[42.86, 61.93]$ | **System D** |
-| **Hallucination Rate** | $81.90\%$ $[74.29, 89.52]$ | $81.90\%$ $[74.29, 89.52]$ | $47.62\%$ $[38.10, 57.14]$ | **$46.67\%$** $[38.07, 57.14]$ | **System D** |
-| **Answer Correctness** | $18.10\%$ $[10.48, 25.71]$ | $18.10\%$ $[10.48, 25.71]$ | $52.38\%$ $[42.86, 61.90]$ | **$53.33\%$** $[42.86, 61.93]$ | **System D** |
-| **Abstention Accuracy** | $69.52\%$ $[60.95, 78.10]$ | $66.67\%$ $[58.10, 75.24]$ | $66.67\%$ $[58.10, 75.24]$ | **$71.43\%$** $[62.86, 80.00]$ | **System D** |
-| **Context Recall** | $0.00\%$ (N/A) | $0.00\%$ (N/A) | **$98.73\%$** $[97.46, 99.68]$ | $74.92\%$ $[66.35, 82.54]$ | **System C** |
-| **Context Precision** | $0.00\%$ (N/A) | $0.00\%$ (N/A) | $47.62\%$ $[40.00, 54.92]$ | $47.62\%$ $[40.00, 54.92]$ | **Tie (C & D)** |
-| **Mean Latency (s)** | $< 0.001\text{ s}$ | $< 0.001\text{ s}$ | **$0.0002\text{ s}$** | $0.0062\text{ s}$ | **System C** |
-| **Mean Token Usage** | **$34.2\text{ tokens}$** | $48.7\text{ tokens}$ | $645.7\text{ tokens}$ | $514.6\text{ tokens}$ | **System A** |
-
-*Note: Square brackets indicate non-parametric 95% bootstrap confidence intervals $[CI_{\text{lower}}, CI_{\text{upper}}]$.*
-
----
+| Architecture | Faithfulness Rate (%) [95% CI] | Hallucination Rate (%) [95% CI] | Answer Correctness (%) [95% CI] | Abstention Accuracy (%) [95% CI] | Context Recall (%) | Mean Latency (s) | Mean Tokens |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **System A (Prompting)** | $18.10\%$ $[10.48, 25.71]$ | $81.90\%$ $[74.29, 89.52]$ | $18.10\%$ $[10.48, 25.71]$ | $69.52\%$ $[60.95, 78.10]$ | $0.00\%$ | $<0.001\text{ s}$ | **$34.2$** |
+| **System B (Fine-Tuned)** | $18.10\%$ $[10.48, 25.71]$ | $81.90\%$ $[74.29, 89.52]$ | $18.10\%$ $[10.48, 25.71]$ | $66.67\%$ $[58.10, 75.24]$ | $0.00\%$ | $<0.001\text{ s}$ | $48.7$ |
+| **System C (Basic RAG)** | $52.38\%$ $[42.86, 61.90]$ | $47.62\%$ $[38.10, 57.14]$ | $52.38\%$ $[42.86, 61.90]$ | $66.67\%$ $[58.10, 75.24]$ | **$98.73\%$** | **$0.0002\text{ s}$** | $645.7$ |
+| **System D (Agentic RAG)** | **$53.33\%$** $[42.86, 61.93]$ | **$46.67\%$** $[38.07, 57.14]$ | **$53.33\%$** $[42.86, 61.93]$ | **$71.43\%$** $[62.86, 80.00]$ | $74.92\%$ | $0.0062\text{ s}$ | $514.6$ |
 
 ### Per-Category Correctness Breakdown
 
-| Category | Questions ($N$) | System A | System B | System C | System D | Key Insight |
+| Category | Count ($N$) | System A | System B | System C | System D | Core Observation |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **Simple Factual** | 25 | $32.0\%$ | $36.0\%$ | **$88.0\%$** | $76.0\%$ | Basic RAG excels at direct clause retrieval |
 | **Multi-Hop** | 25 | $32.0\%$ | $20.0\%$ | **$84.0\%$** | $76.0\%$ | Dense retrieval surfaces cross-section clauses |
-| **Numeric Calculation** | 20 | $0.0\%$ | $25.0\%$ | $60.0\%$ | **$65.0\%$** | System D's AST Calculator mitigates token math errors |
-| **Out-of-Scope (OOS)** | 20 | $10.0\%$ | $0.0\%$ | $0.0\%$ | $0.0\%$ | All systems face challenges identifying missing data without negative SFT |
-| **Adversarial / False Premise** | 15 | $6.7\%$ | $0.0\%$ | $0.0\%$ | **$33.3\%$** | System D's Abstention Evaluator catches loaded premises |
+| **Numeric Calculation** | 20 | $0.0\%$ | $25.0\%$ | $60.0\%$ | **$65.0\%$** | AST Calculator prevents token arithmetic hallucinations |
+| **Out-of-Scope (OOS)** | 20 | $10.0\%$ | $0.0\%$ | $0.0\%$ | $0.0\%$ | Parametric models overconfidently fabricate answers |
+| **Adversarial / False Premise** | 15 | $6.7\%$ | $0.0\%$ | $0.0\%$ | **$33.3\%$** | System D's Abstention Evaluator rejects false premises |
 
 ---
 
-## 🔬 Ablation Studies
+## 5. Architectural Paradigms Under Study
 
-### 1. Document Chunking Strategy: Section-Aware vs Fixed-Size
-Section-Aware Chunking respects Markdown headers and preserves Markdown table rows, avoiding split-table corruptions:
+1. **System A — Zero-Context Prompting:** Represents standard pre-trained LLM usage. Lacks external context, leading to $81.90\%$ hallucination on unseen institutional statutes.
+2. **System B — QLoRA Fine-Tuned Small LLM:** `Qwen2.5-1.5B-Instruct` fine-tuned in 4-bit precision with LoRA adapters ($r=16, \alpha=32$). Demonstrates that parameter fine-tuning alone cannot reliably memorize granular tabular rules.
+3. **System C — Basic Dense RAG:** Single-pass retrieve-then-read pipeline with `BAAI/bge-small-en-v1.5` embeddings and FAISS `IndexFlatIP`. Elevates faithfulness to $52.38\%$, slashing hallucinations to $47.62\%$.
+4. **System D — Agentic RAG (LangGraph ReAct):** Cyclic multi-step agent with deterministic tools (`CalculatorTool`, `QueryRewriterTool`, `AbstentionEvaluator`). Achieves the highest faithfulness ($53.33\%$) and abstention accuracy ($71.43\%$).
+
+---
+
+## 6. Ablation Studies
+
+### Document Chunking Strategy: Section-Aware vs Fixed-Size
+Section-Aware Chunking splits along Markdown headers and keeps tabular rows contiguous:
 
 | Retrieval Metric | Fixed-Size Chunking (500 chars) | Section-Aware Chunking (Heading-Split) | Performance Delta ($\Delta$) |
 | :--- | :---: | :---: | :---: |
@@ -138,34 +164,18 @@ Section-Aware Chunking respects Markdown headers and preserves Markdown table ro
 | **Hit@5** | $98.57\%$ | **$98.57\%$** | $0.00\%$ |
 | **Mean Reciprocal Rank (MRR)** | $0.8029$ | **$0.9179$** | **$+0.1150$** |
 
-### 2. Retrieval Parameter Sweep: Top-$k$ Sensitivity
-Evaluated across $k \in \{2, 4, 8\}$ over representative queries:
-
-| Top-$k$ Depth | Answer Correctness | Mean Tokens Used | Mean Latency | Observation |
-| :---: | :---: | :---: | :---: | :--- |
-| **$k = 2$** | **$93.33\%$** | **$500.9\text{ tokens}$** | $0.008\text{ s}$ | Optimal balance: maximum accuracy at minimum token spend |
-| **$k = 4$** | **$93.33\%$** | $905.1\text{ tokens}$ | $0.008\text{ s}$ | $1.8\times$ token cost with zero incremental accuracy |
-| **$k = 8$** | **$93.33\%$** | $1760.7\text{ tokens}$ | $0.008\text{ s}$ | $3.5\times$ token cost; exposes generator to context clutter |
+### Top-$k$ Retrieval Parameter Sweep ($k \in \{2, 4, 8\}$)
+- **$k = 2$:** **$93.33\%$** accuracy at **$500.9$ tokens** (Pareto-optimal operating point).
+- **$k = 4$:** **$93.33\%$** accuracy at $905.1$ tokens ($1.8\times$ token spend with zero accuracy gain).
+- **$k = 8$:** **$93.33\%$** accuracy at $1,760.7$ tokens ($3.5\times$ token spend; introduces context clutter).
 
 ---
 
-## 📈 Visual Benchmark Plots
+## 7. Failure Case Taxonomy (10 Documented Cases)
 
-All plots are automatically generated by `scripts/generate_plots.py` and saved to `results/plots/`:
+Extracted directly from benchmark evaluation logs (`docs/error_analysis.md`):
 
-| Faithfulness vs Hallucination Rate | Per-Category Accuracy Breakdown |
-| :---: | :---: |
-| ![Faithfulness vs Hallucination](results/plots/faithfulness_vs_hallucination.png) | ![Category Breakdown](results/plots/category_breakdown.png) |
-| **Latency vs Token Usage Trade-Off** | **Retrieval Chunking Ablation (Hit@K & MRR)** |
-| ![Latency vs Tokens](results/plots/latency_vs_tokens.png) | ![Retrieval Ablation](results/plots/retrieval_chunking_ablation.png) |
-
----
-
-## 🕵️ Failure Mode Taxonomy (10 Documented Cases)
-
-Extracted directly from benchmark traces in `docs/error_analysis.md`:
-
-| Case ID | Primary Failure Mode | Vulnerable System | Root Cause | Architectural Fix |
+| Case ID | Primary Failure Mode | Vulnerable System | Root Cause | Architectural Mitigation |
 | :--- | :--- | :--- | :--- | :--- |
 | **ERR_01** | Parametric Hallucination | System A (Prompting) | Zero context; guessing numbers | Dense retrieval grounding (RAG) |
 | **ERR_02** | Confident OOS Fabrication | System B (Fine-Tuning) | Parametric overconfidence | Epistemic abstention evaluator |
@@ -180,167 +190,127 @@ Extracted directly from benchmark traces in `docs/error_analysis.md`:
 
 ---
 
-## 🖥️ Streamlit Interactive Demonstration Dashboard
-
-The interactive web dashboard (`app.py`) provides 6 demonstration and exploration modes:
-
-1. **🧪 Single System Playground**: Run any system on arbitrary or preset questions with live chunk inspection.
-2. **⚖️ Side-by-Side Comparison**: Multi-column comparison of all 4 systems on the same prompt.
-3. **🕵️ Agentic ReAct Trace Inspector**: Step-by-step visualization of intermediate `Thought` $\to$ `Action` $\to$ `Observation` states.
-4. **📊 Evaluation Benchmark Dashboard**: Filterable tables, bootstrap CIs, and performance charts.
-5. **🔍 Failure Case Explorer**: Interactive inspection of all 10 failure cases with ground truth and root cause analysis.
-6. **📖 Student Handbook Browser**: Direct search and clause exploration in the source handbook.
-
-Launch with:
-```bash
-streamlit run app.py
-```
-
----
-
-## 🚀 Quickstart & Reproduction Guide
-
-### 1. Prerequisites & Virtual Environment
-```bash
-# Clone the repository
-git clone https://github.com/sarveshchoudhary/agentic-rag-eval.git
-cd agentic-rag-eval
-
-# Create and activate Python virtual environment (Python 3.10+)
-python3 -m venv venv
-source venv/bin/activate
-
-# Install required dependencies
-pip install -r requirements.txt
-```
-
-### 2. Configure Environment Variables
-```bash
-cp .env.example .env
-# Edit .env and insert your free Gemini API key or Groq API key:
-# GEMINI_API_KEY=your_key_here
-# GROQ_API_KEY=your_key_here
-```
-*(Note: If no API key is provided, the framework operates in deterministic offline mock mode for testing and grading).*
-
-### 3. Step-by-Step Pipeline Reproduction
-
-```bash
-# Step 1: Validate data and run leakage audit
-python3 scripts/run_data_pipeline.py
-
-# Step 2: Build FAISS dense index with BAAI/bge-small-en-v1.5
-python3 scripts/build_vector_store.py
-
-# Step 3: Run quick smoke test across all systems (5 questions)
-python3 scripts/run_smoke_test.py
-
-# Step 4: Execute the complete 105-question Evaluation Benchmark
-python3 scripts/run_eval_harness.py
-
-# Step 5: Run ablation experiments (Chunking, Top-k sweep, Query Rewriter)
-python3 scripts/run_ablations.py
-
-# Step 6: Generate publication-quality visualization plots
-python3 scripts/generate_plots.py
-
-# Step 7: Extract failure case error taxonomy
-python3 scripts/extract_error_analysis.py
-
-# Step 8: Launch interactive Streamlit dashboard
-streamlit run app.py
-```
-
-### 4. Running the Complete Automated Test Suite
-```bash
-python3 tests/test_phase0_setup.py && \
-python3 tests/test_phase1_data_and_chunking.py && \
-python3 tests/test_phase2_retrieval.py && \
-python3 tests/test_phase3_systems_a_and_c.py && \
-python3 tests/test_phase4_agentic_rag.py && \
-python3 tests/test_phase5_finetuned.py && \
-python3 tests/test_phase6_eval_harness.py && \
-python3 tests/test_phase7_analysis.py && \
-python3 tests/test_phase8_streamlit.py && \
-python3 tests/test_phase9_docs.py
-```
-
----
-
-## 📂 Repository Structure
+## 8. Project Structure
 
 ```text
 agentic-rag-eval/
-├── config.yaml                     # Central configuration file (paths, models, hyperparameters)
-├── requirements.txt                # Production Python dependencies
+├── app/                            # Streamlit Web Application
+│   ├── app.py                      # Canonical Streamlit 6-mode dashboard
+│   └── requirements.txt            # App-specific lightweight deployment requirements
+├── app.py                          # Streamlit Community Cloud root entrypoint
+├── Makefile                        # Project automation (install, test, pipeline, app)
+├── config.yaml                     # Central configuration (paths, models, hyperparameters)
+├── requirements.txt                # Full project dependencies
 ├── .env.example                    # Template for API keys (Gemini, Groq)
-├── app.py                          # Streamlit 6-mode interactive dashboard
 ├── data/
 │   ├── raw/
 │   │   └── student_handbook.md     # 28,500-char fictional college handbook (10 chapters, 7 tables)
 │   ├── eval/
 │   │   └── golden_eval_set.json    # 105 validated QA pairs across 5 categories
 │   └── processed/
-│       ├── sft_training_dataset.jsonl # 611 ChatML QA training pairs
-│       ├── chunks_section_aware.json  # 25 semantic section-aware chunks
-│       └── chunks_fixed_size.json     # 64 fixed-size 500-character chunks
-├── src/
-│   ├── chunking/                   # Fixed-size and section-aware chunkers
-│   ├── retrieval/                  # BGE-small embeddings & FAISS vector store
-│   ├── systems/
-│   │   ├── system_a_prompting.py   # System A: Prompting baseline
-│   │   ├── system_b_finetuned.py   # System B: QLoRA inference wrapper
-│   │   ├── system_c_basic_rag.py   # System C: Basic RAG pipeline
-│   │   └── system_d_agentic_rag.py # System D: LangGraph ReAct agent & tools
-│   ├── evaluation/
-│   │   ├── harness.py              # Multi-system benchmarking engine
-│   │   ├── llm_judge.py            # Independent LLM evaluation judge
-│   │   └── bootstrap_ci.py         # 1,000-resample non-parametric bootstrap engine
-│   └── utils/
-│       ├── llm_client.py           # Unified client (Gemini/Groq/Mock with backoff)
-│       └── cache.py                # SQLite query & response cache
-├── scripts/                        # Standalone pipeline scripts
+│       ├── train_qa_pairs.jsonl    # 678 raw QA training pairs
+│       ├── sft_train.jsonl         # 611 ChatML training pairs
+│       └── sft_val.jsonl           # Validation split
+├── docs/
+│   ├── final_report.md             # Complete IEEE/ACM format academic capstone report
+│   ├── presentation_slides.md      # 12-slide structured viva defense presentation
+│   ├── VIVA_VOCE_GUIDE.md          # 20 in-depth Viva Voce questions & answers
+│   ├── error_analysis.md           # 10 detailed failure case studies
+│   ├── architecture.md             # Detailed architectural diagrams & specifications
+│   └── syllabus_mapping.md         # B.Tech CS & AI curriculum topic mapping
+├── notebooks/
+│   └── qlora_finetune_colab.ipynb  # Self-contained Google Colab T4 GPU notebook
 ├── results/
 │   ├── eval_results.csv            # 420 raw evaluation records
 │   ├── eval_summary.json           # Aggregated metrics with 95% Bootstrap CIs
 │   ├── ablations_summary.json      # Chunking, Top-k, and Query Rewriting results
 │   ├── error_analysis.json         # Structured failure cases
-│   ├── plots/                      # High-resolution publication figures
+│   ├── leakage_report.json         # Train/Eval contamination audit
+│   ├── retrieval_metrics.json      # Hit@K and MRR metrics
+│   ├── plots/                      # High-resolution generated benchmark figures
 │   └── traces/                     # LangGraph JSON execution traces
-├── docs/
-│   ├── final_report.md             # Complete IEEE/ACM format academic capstone report
-│   ├── presentation_slides.md      # 12-slide structured viva defense presentation
-│   ├── viva_qa.md                  # 20 in-depth viva questions & answers
-│   ├── error_analysis.md           # 10 detailed failure case studies
-│   └── syllabus_mapping.md         # B.Tech CS & AI curriculum topic mapping
-└── tests/                          # 10 comprehensive unit test suites
+├── scripts/                        # Standalone experiment and pipeline scripts
+│   ├── run_eval_harness.py         # Full 420-run benchmark evaluation
+│   ├── run_ablations.py            # Chunking, Top-k, and Query Rewriting ablations
+│   ├── generate_plots.py           # Publication plot generator
+│   └── extract_error_analysis.py   # Failure taxonomy extractor
+├── src/                            # Core Python package
+│   ├── chunking/                   # Fixed-size and section-aware chunkers
+│   ├── retrieval/                  # BGE-small embeddings & FAISS vector store
+│   ├── systems/                    # Systems A, B, C, D and agent tools
+│   ├── evaluation/                 # LLM judge, bootstrap CI engine, eval runner
+│   └── utils/                      # LLM client with backoff retry and cache
+└── tests/                          # Clean, modular unit test suite (6 modules)
+    ├── test_data.py                # Data pipeline, handbook, chunking, leakage
+    ├── test_retrieval.py           # Embeddings, FAISS, retriever, metrics
+    ├── test_systems.py             # Systems A, B, C, D and agent tools
+    ├── test_evaluation.py          # Judge, bootstrap CI, eval artifacts
+    ├── test_app.py                 # Streamlit application syntax and UI
+    └── test_docs.py                # Documentation and metric integrity
 ```
 
 ---
 
-## 🎓 Academic Syllabus & Viva Voce Resources
+## 9. Quickstart & Reproduction
 
-This capstone project is mapped to the standard 3rd/4th-year B.Tech syllabus in Computer Science & Artificial Intelligence (Generative AI, Deep Learning, and NLP):
+### Prerequisites
+- Python 3.10+
+- macOS / Linux / Windows WSL
 
-- **Detailed Syllabus Mapping**: [`docs/syllabus_mapping.md`](docs/syllabus_mapping.md)
-- **Formal Academic Report**: [`docs/final_report.md`](docs/final_report.md)
-- **12-Slide Viva Presentation**: [`docs/presentation_slides.md`](docs/presentation_slides.md)
-- **20 Viva Q&A Guide**: [`docs/viva_qa.md`](docs/viva_qa.md)
-- **Error Taxonomy & Failure Analysis**: [`docs/error_analysis.md`](docs/error_analysis.md)
+### 1. Setup Virtual Environment
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+make install
+```
+
+### 2. Configure Environment Variables
+```bash
+cp .env.example .env
+# Insert your free Gemini or Groq API key (optional: operates in offline mock mode without keys)
+```
+
+### 3. Run the Complete Test Suite
+```bash
+make test
+# Or:
+python3 -m unittest discover tests
+```
+
+### 4. Run the Full Experiment Pipeline
+```bash
+make pipeline
+```
+
+### 5. Launch the Streamlit Interactive Dashboard
+```bash
+make app
+# Or:
+python3 -m streamlit run app.py
+```
+Open **`http://localhost:8501`** to interact with all 4 systems, inspect ReAct agent traces, and browse failure cases.
 
 ---
 
-## 📜 License & Citation
+## 10. Syllabus Mapping & Viva Voce Guide
+
+- **Comprehensive Viva Voce Guide:** [`docs/VIVA_VOCE_GUIDE.md`](docs/VIVA_VOCE_GUIDE.md) (20 technical questions, formulas, and examiner follow-up traps).
+- **12-Slide Presentation Outline:** [`docs/presentation_slides.md`](docs/presentation_slides.md)
+- **Formal Academic Report:** [`docs/final_report.md`](docs/final_report.md)
+- **Curriculum Syllabus Mapping:** [`docs/syllabus_mapping.md`](docs/syllabus_mapping.md)
+
+---
+
+## 11. License & Citation
 
 Distributed under the MIT License. See `LICENSE` for more information.
 
-If you reference this benchmark or implementation in your academic work, please cite:
 ```bibtex
 @misc{choudhary2026agenticrag,
   author = {Choudhary, Sarvesh},
   title = {Agentic RAG with Evaluation Harness: Prompting vs Fine-Tuning vs RAG on Institutional Policy QA},
   year = {2026},
   publisher = {GitHub},
-  howpublished = {\url{https://github.com/sarveshchoudhary/agentic-rag-eval}}
+  howpublished = {\url{https://github.com/sarveshDhayal/agentic-rag-eval}}
 }
 ```
