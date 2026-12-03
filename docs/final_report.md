@@ -1,9 +1,9 @@
 # Comparative Evaluation of Prompting, QLoRA Fine-Tuning, Basic RAG, and Agentic ReAct Architectures for Grounded Question Answering on Institutional Handbooks
 
-**Author**: Sarvesh Choudhary  
+**Author**: Sarvesh Kumar  
 **Affiliation**: Department of Computer Science & Artificial Intelligence, 3rd-Year B.Tech  
 **Academic Context**: Undergraduate Capstone Project in Generative AI and Deep Learning  
-**Repository**: [github.com/sarveshchoudhary/agentic-rag-eval](https://github.com/sarveshchoudhary/agentic-rag-eval)  
+**Repository**: [github.com/sarveshDhayal/agentic-rag-eval](https://github.com/sarveshDhayal/agentic-rag-eval)  
 **Date**: October 2026  
 
 ---

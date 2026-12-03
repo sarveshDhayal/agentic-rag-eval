@@ -1,7 +1,7 @@
 # 20 In-Depth Viva Voce Questions & Answers Guide
 
 **Project Title**: Agentic RAG with Evaluation Harness: Prompting vs Fine-Tuning vs RAG  
-**Candidate**: Sarvesh Choudhary (3rd-Year B.Tech Computer Science & AI)  
+**Candidate**: Sarvesh Kumar (3rd-Year B.Tech Computer Science & AI)  
 **Curriculum Mapping**: Generative AI, Deep Learning, Natural Language Processing, and Distributed Systems  
 
 ---

@@ -1,6 +1,6 @@
 # Agentic RAG with Evaluation Harness: Prompting vs Fine-Tuning vs RAG
 
-**Author:** Sarvesh Choudhary  
+**Author:** Sarvesh Kumar  
 **Project Type:** Individual Research & Engineering Project (CSAI GenAI & Deep Learning)  
 **Domain:** Apex Institute of Technology Undergraduate Student Handbook Benchmark  
 
@@ -306,8 +306,8 @@ Open **`http://localhost:8501`** to interact with all 4 systems, inspect ReAct a
 Distributed under the MIT License. See `LICENSE` for more information.
 
 ```bibtex
-@misc{choudhary2026agenticrag,
-  author = {Choudhary, Sarvesh},
+@misc{kumar2026agenticrag,
+  author = {Kumar, Sarvesh},
   title = {Agentic RAG with Evaluation Harness: Prompting vs Fine-Tuning vs RAG on Institutional Policy QA},
   year = {2026},
   publisher = {GitHub},

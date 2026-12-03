@@ -1,7 +1,7 @@
 # 12-Slide Capstone Presentation Outline & Viva Defense Guide
 
 **Project Title**: Agentic RAG with Evaluation Harness: Prompting vs Fine-Tuning vs RAG, Compared on Hallucination Rate and Faithfulness  
-**Presenter**: Sarvesh Choudhary (3rd-Year B.Tech Computer Science & AI)  
+**Presenter**: Sarvesh Kumar (3rd-Year B.Tech Computer Science & AI)  
 **Academic Year**: 2026–2027  
 **Time Allocation**: 15 Minutes Presentation + 10 Minutes Viva Voce  
 
